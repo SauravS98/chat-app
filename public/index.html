@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Chat App</title>
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: Arial;
+      background: #ece5dd;
+      margin: 0;
+      height: 100dvh;
+    }
+
+    #login {
+      text-align: center;
+      margin-top: 100px;
+    }
+
+    #chat {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      max-width: 500px;
+      width: 100%;
+      margin: 0 auto;
+      background: #fff;
+    }
+
+    #users {
+      background: #075e54;
+      color: white;
+      padding: 12px;
+      text-align: center;
+      font-weight: bold;
+    }
+
+    #messages {
+      list-style: none;
+      padding: 10px;
+      margin: 0;
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #messages li {
+      margin: 6px 0;
+      padding: 10px;
+      border-radius: 10px;
+      max-width: 75%;
+      word-wrap: break-word;
+      font-size: 14px;
+    }
+
+    .self {
+      background: #dcf8c6;
+      align-self: flex-end;
+    }
+
+    .other {
+      background: #fff;
+      border: 1px solid #ccc;
+      align-self: flex-start;
+    }
+
+    #typing {
+      font-size: 12px;
+      padding: 5px 10px;
+      color: gray;
+    }
+
+    /* INPUT AREA */
+    #inputArea {
+      display: flex;
+      padding: 10px;
+      background: #f0f0f0;
+    }
+
+    #inputArea input {
+      flex: 1;
+      padding: 10px;
+      border: none;
+      outline: none;
+      border-radius: 5px;
+    }
+
+    #inputArea button {
+      margin-left: 5px;
+      padding: 10px 15px;
+      background: #25d366;
+      border: none;
+      color: white;
+      cursor: pointer;
+      border-radius: 5px;
+    }
+
+    input {
+      padding: 10px;
+      margin: 5px;
+      width: 200px;
+    }
+
+    button {
+      padding: 10px;
+      background: #25d366;
+      border: none;
+      color: white;
+      cursor: pointer;
+    }
+
+    /* MOBILE */
+    @media (max-width: 600px) {
+      #chat {
+        max-width: 100%;
+      }
+
+      #messages li {
+        max-width: 90%;
+      }
+
+      input {
+        width: 90%;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+<!-- LOGIN -->
+<div id="login">
+  <h2>Login</h2>
+  <input id="usernameInput" placeholder="Username" />
+  <input id="passwordInput" type="password" placeholder="Password" />
+  <br>
+  <button onclick="register()">Register</button>
+  <button onclick="login()">Login</button>
+</div>
+
+<!-- CHAT -->
+<div id="chat" style="display:none;">
+
+  <div id="users"></div>
+
+  <ul id="messages"></ul>
+
+  <div id="typing"></div>
+
+  <div id="inputArea">
+    <input id="input" placeholder="Type message..." />
+    <button onclick="sendMessage()">Send</button>
+  </div>
+
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+
+<script>
+  const socket = io();
+  let username = "";
+
+  async function register() {
+    const u = document.getElementById('usernameInput').value;
+    const p = document.getElementById('passwordInput').value;
+
+    await fetch('/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: u, password: p })
+    });
+
+    alert("Registered!");
+  }
+
+  async function login() {
+    const u = document.getElementById('usernameInput').value;
+    const p = document.getElementById('passwordInput').value;
+
+    const res = await fetch('/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: u, password: p })
+    });
+
+    await res.json();
+
+    username = u;
+
+    document.getElementById('login').style.display = "none";
+    document.getElementById('chat').style.display = "flex";
+
+    socket.emit('join', username);
+    socket.emit('load messages');
+  }
+
+  function sendMessage() {
+    const input = document.getElementById('input');
+
+    if (!input.value) return;
+
+    socket.emit('chat message', {
+      user: username,
+      text: input.value
+    });
+
+    input.value = '';
+  }
+
+  // OLD MESSAGES
+  socket.on('old messages', (messages) => {
+    messages.forEach(data => {
+      addMessage(data.user, data.text, data.createdAt);
+    });
+  });
+
+  // NEW MESSAGE
+  socket.on('chat message', (data) => {
+    addMessage(data.user, data.text, data.time);
+  });
+
+  function addMessage(user, text, timeVal) {
+    const li = document.createElement('li');
+
+    if (user === username) li.classList.add('self');
+    else li.classList.add('other');
+
+    const time = new Date(timeVal).toLocaleTimeString();
+
+    li.textContent = `[${time}] ${user}: ${text}`;
+
+    document.getElementById('messages').appendChild(li);
+
+    // AUTO SCROLL
+    const msgBox = document.getElementById('messages');
+    msgBox.scrollTop = msgBox.scrollHeight;
+  }
+
+  // USERS
+  socket.on('users', (users) => {
+    document.getElementById('users').innerHTML =
+      "Online: " + users.join(', ');
+  });
+
+  // TYPING
+  document.getElementById('input').addEventListener('input', () => {
+    socket.emit('typing', username);
+  });
+
+  socket.on('typing', (user) => {
+    document.getElementById('typing').textContent = user + " is typing...";
+
+    setTimeout(() => {
+      document.getElementById('typing').textContent = "";
+    }, 1000);
+  });
+</script>
+
+</body>
+</html>
